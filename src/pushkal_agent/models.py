@@ -41,7 +41,9 @@ def get_model(name: str | None = None):
         raise ValueError(f"Unknown provider in MODEL={name!r}. "
                          f"Use one of: fake, {', '.join(PROVIDERS)}.")
     _require_extra(provider)
-    return init_chat_model(name, temperature=0, max_retries=2)
+    # Free tiers limit tokens per minute: retrying with backoff (the SDKs
+    # honour Retry-After) rides out a burst instead of failing the chat.
+    return init_chat_model(name, temperature=0, max_retries=5)
 
 
 def _require_extra(provider: str) -> None:
