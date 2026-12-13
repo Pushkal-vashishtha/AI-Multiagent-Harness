@@ -3,7 +3,7 @@
 #   docker compose up --build
 services:
   db:
-    image: postgres:17
+    image: pgvector/pgvector:1.0.0-pg17
     environment:
       POSTGRES_USER: assistant
       POSTGRES_PASSWORD: assistant

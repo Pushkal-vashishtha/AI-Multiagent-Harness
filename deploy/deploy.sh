@@ -35,14 +35,30 @@ printf 'basic_auth {\n\t%s %s\n}\n' "${UI_USER:-admin}" "$HASH" > auth.caddy
 grep -vE '^(UI_USER|UI_PASSWORD)=' app.env.new > app.env
 rm -f app.env.new
 
-# 3. Postgres password: made once on this server, kept across deploys
+# 3. Postgres password and object-store keys: made once on this server,
+#    kept across deploys, never leave it
 [ -s .pgpass ] || openssl rand -hex 24 > .pgpass
+[ -s .s3keys ] || printf '%s %s\n' "$(openssl rand -hex 10)" "$(openssl rand -hex 24)" > .s3keys
+read -r S3_ACCESS_KEY S3_SECRET_KEY < .s3keys
+# SeaweedFS identities: one key pair for the app, rclone and backups. Readable
+# by the container; the store itself is only reachable on the compose network.
+printf '{"identities":[{"name":"app","credentials":[{"accessKey":"%s","secretKey":"%s"}],"actions":["Admin","Read","List","Tagging","Write"]}]}\n' \
+  "$S3_ACCESS_KEY" "$S3_SECRET_KEY" > s3.json
+chmod 644 s3.json
 
 cat > .env <<ENV
 IMAGE=$IMAGE
 SITE_ADDRESS=${PUBLIC_IP//./-}.sslip.io
 POSTGRES_PASSWORD=$(cat .pgpass)
+S3_ACCESS_KEY=$S3_ACCESS_KEY
+S3_SECRET_KEY=$S3_SECRET_KEY
 ENV
+
+# Nightly Postgres backup to the object store (02:15 UTC), 7 days kept
+cat > /etc/cron.d/pushkal-backup <<CRON
+15 2 * * * root /bin/bash $(pwd)/backup.sh >> /var/log/pushkal-backup.log 2>&1
+CRON
+chmod 644 /etc/cron.d/pushkal-backup
 
 # 4. Start the new version; keep only images in use
 docker compose -f docker-compose.prod.yml pull --quiet

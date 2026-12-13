@@ -103,3 +103,45 @@ def test_every_response_has_a_request_id(client):
 
 def test_mcp_tools_work_through_the_api(client):
     assert "Security" in chat(client, "Who is Lee?")["answer"]
+
+
+# ---------------------------------------------------------------- knowledge base
+@pytest.fixture
+def private_docs(tmp_path, monkeypatch):
+    import pathlib
+    import shutil
+
+    from pushkal_agent import rag
+    root = pathlib.Path(__file__).parents[1]
+    shutil.copytree(root / "data" / "docs", tmp_path / "docs")
+    monkeypatch.setenv("DOCS_DIR", str(tmp_path / "docs"))
+    monkeypatch.setattr(rag, "_index", None)
+    return root / "data" / "samples"
+
+
+def test_upload_a_pdf_then_ask_about_it(client, private_docs):
+    pdf = (private_docs / "it-onboarding-guide.pdf").read_bytes()
+    r = client.post("/v1/documents", headers=PUSHKAL,
+                    files={"file": ("onboarding.pdf", pdf, "application/pdf")})
+    assert r.status_code == 201, r.text
+    listed = client.get("/v1/documents", headers=PUSHKAL).json()
+    assert "onboarding.pdf" in listed["documents"]
+    assert "travel-policy.pdf" in listed["documents"]
+
+
+def test_only_hr_can_upload_hr_only_documents(client, private_docs):
+    pdf = (private_docs / "hr-bonus-policy.pdf").read_bytes()
+    files = {"file": ("bonus.pdf", pdf, "application/pdf")}
+    r = client.post("/v1/documents", headers=PUSHKAL, files=files, data={"hr_only": "true"})
+    assert r.status_code == 403
+    r = client.post("/v1/documents", headers=ALEX, files=files, data={"hr_only": "true"})
+    assert r.status_code == 201
+    assert "bonus.pdf" in client.get("/v1/documents", headers=ALEX).json()["documents"]
+    assert "bonus.pdf" not in client.get("/v1/documents", headers=PUSHKAL).json()["documents"]
+
+
+def test_bad_uploads_get_a_clear_error(client, private_docs):
+    r = client.post("/v1/documents", headers=PUSHKAL,
+                    files={"file": ("x.pdf", b"not a pdf", "application/pdf")})
+    assert r.status_code == 422 and "not a valid PDF" in r.json()["detail"]
+    assert client.post("/v1/documents", files={"file": ("a.txt", b"x")}).status_code == 401

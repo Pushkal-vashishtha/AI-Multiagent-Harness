@@ -67,20 +67,21 @@ class StubS3:
         if self.down:
             raise ConnectionError("S3 unreachable")
         self.lists += 1
-        keys = [Prefix + n for n in self.files] + [Prefix + "README.txt"]
+        keys = [Prefix + n for n in self.files] + [Prefix + "notes.csv"]
         return [{"Contents": [{"Key": k}]} for k in keys]
 
     def get_object(self, Bucket, Key):
         self.gets += 1
-        return {"Body": io.BytesIO(self.files[Key.rsplit("/", 1)[-1]].encode())}
+        return {"Body": io.BytesIO(self.files[Key.rsplit("/", 1)[-1]])}
 
 
 @pytest.fixture
 def s3(monkeypatch):
     docs_source.clear_cache()
-    files = {p.name: p.read_text() for p in (ROOT / "data" / "docs").glob("*.md")}
+    files = {p.name: p.read_bytes() for p in (ROOT / "data" / "docs").iterdir()
+             if p.suffix in docs_source.SUPPORTED}
     stub = StubS3(files)
-    monkeypatch.setattr(docs_source, "_s3_client", lambda: stub)
+    monkeypatch.setattr(docs_source, "_s3_client", lambda cfg=None: stub)
     yield stub
     docs_source.clear_cache()
 
@@ -94,7 +95,7 @@ def test_s3_uri_is_parsed_as_bucket_and_folder():
 
 def test_s3_source_returns_the_same_docs_as_the_folder(s3):
     from_s3 = load_docs(Settings(docs_s3_uri="s3://handbook/docs"))
-    assert from_s3 == load_docs(Settings())          # .md only, same order
+    assert from_s3 == load_docs(Settings())          # supported types only, same order
 
 
 def test_s3_docs_are_cached_for_a_short_time(s3):

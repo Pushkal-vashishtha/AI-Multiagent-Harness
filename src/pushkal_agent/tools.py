@@ -9,31 +9,11 @@ from __future__ import annotations
 
 import ast
 import operator
-import re
 
 from langchain.tools import ToolRuntime, tool
 
-from .docs_source import load_docs
+from . import rag
 from .user_context import UserContext, current
-
-STOPWORDS = {"the", "are", "what", "how", "many", "much", "does", "our",
-             "can", "for", "with", "about", "get", "have", "and", "you"}
-
-
-def _chunks(docs):
-    """Split every doc into sections (one per '## heading'), with access.
-    `docs` is (name, text) pairs from docs_source: a folder or S3."""
-    for name, text in docs:
-        stem = name.removesuffix(".md")
-        access = "hr" if "<!-- access: hr -->" in text else "all"
-        for part in re.split(r"\n(?=## )", text):
-            body = [ln for ln in part.splitlines()
-                    if ln.strip() and not ln.startswith(("#", "<!--"))]
-            if not body:
-                continue  # a title with no text answers nothing
-            heads = [ln for ln in part.splitlines() if ln.startswith("#")]
-            title = heads[0].lstrip("# ") if heads else stem
-            yield name, title, part.strip(), access
 
 
 @tool
@@ -42,18 +22,12 @@ def search_docs(query: str, runtime: ToolRuntime[UserContext]) -> str:
     product FAQ, IT helpdesk runbook, customer support playbook). Use for
     any question about company policy, IT problems or customer support."""
     role = current(runtime).role
-    words = set(re.findall(r"[a-z]{3,}", query.lower())) - STOPWORDS
-    scored = []
-    for name, title, text, access in _chunks(load_docs()):
-        if access == "hr" and role != "hr":
-            continue  # permission-aware retrieval: filter BEFORE ranking
-        hits = sum(len(re.findall(rf"\b{w}", text.lower())) for w in words)
-        if hits:
-            scored.append((hits, name, title, text))
-    if not scored:
+    # hybrid retrieval (keywords + vectors); HR-only chunks are filtered out
+    # BEFORE ranking, so they can't leak through either ranking
+    best = rag.search(query, role)
+    if not best:
         return "No matching section in the docs you can access."
-    best = sorted(scored, reverse=True)[:2]
-    return "\n\n".join(f"[{n} · {t}]\n{body}" for _, n, t, body in best)
+    return "\n\n".join(f"[{c.doc} · {c.title}]\n{c.text}" for c in best)
 
 
 OUTBOX: list[dict] = []  # demo: "sent" emails land here, not in a mailbox

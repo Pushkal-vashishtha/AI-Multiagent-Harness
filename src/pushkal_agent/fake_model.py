@@ -17,7 +17,8 @@ from langchain_core.outputs import ChatGeneration, ChatResult
 # Which tool the fake model picks, by keywords in the user's message.
 # The first rule whose tool is bound and whose pattern matches wins.
 POLICY = (r"leave|holiday|expense|hotel|policy|security|pricing|handbook|"
-          r"our |sick|parental|export|salary|band")
+          r"our |sick|parental|export|salary|band|travel|per diem|vpn|password|"
+          r"refund|escalat|onboard|laptop|bonus")
 PEOPLE = r"who is|colleague|contact|team members|which team|in the .* team"
 NEWS = r"news|latest|today|web|online|this week|released"
 RULES = [
