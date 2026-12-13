@@ -12,6 +12,7 @@ deploy/.env
 deploy/app.env*
 deploy/auth.caddy
 deploy/.pgpass
+deploy/.caddy.sum
 .terraform/
 *.tfstate
 *.tfstate.*
