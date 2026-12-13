@@ -166,3 +166,23 @@ def test_repeated_questions_reuse_the_query_embedding(kb, monkeypatch):
     after_first = len(calls)
     ask(kb, "Annual  leave days")                       # same question
     assert len(calls) == after_first                    # no new embedding call
+
+
+def test_a_failing_embeddings_api_is_paused_not_hammered(kb):
+    calls = []
+
+    class Down(rag.HashEmbedder):
+        def embed(self, texts):
+            calls.append(len(texts))
+            raise RuntimeError("429 Too Many Requests")
+    index = rag.Index(rag.MemoryStore(), Down())
+    index.sync(load_docs(kb))
+    first = len(calls)
+    assert first == 1                                    # tried once, then paused
+    for _ in range(3):
+        index.sync(load_docs(kb))
+        assert index.search("annual leave days", "employee")   # keywords still answer
+    assert len(calls) == first                           # no calls while paused
+    index._paused_until = 0                              # pause over
+    index.sync(load_docs(kb))
+    assert len(calls) == first + 1                       # tried again

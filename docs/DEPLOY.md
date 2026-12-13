@@ -132,6 +132,12 @@ aws ssm put-parameter --name /pushkal-ai/ALLOWED_USERS --type String --value "yo
 
 `ALLOWED_USERS` is `email[:role]` separated by commas, and the role is `employee` (the default) or `hr`. `deploy.sh` writes Streamlit's `secrets.toml`, readable only by the app user, with a cookie secret generated on the server. The OAuth client secret never becomes an environment variable. To go back to the password prompt, delete `GOOGLE_CLIENT_ID` from SSM and redeploy.
 
+## Free-tier limits
+
+- **Groq** (`MODEL`): each model gets 1,000 requests a day and 8,000 tokens a minute. The safety checks run on a *different* model (`DECISION_MODEL=groq:openai/gpt-oss-20b`), so they never compete with the assistant for that budget.
+- **Retries:** when Groq rate-limits a request, the app waits and retries up to 5 times. If a safety check still can't run, it fails closed: the answer is withheld, never shown unchecked.
+- **OpenRouter** (`BACKUP_MODEL` and embeddings): 50 free requests a day across all its models. Documents are embedded only once, because their vectors are stored. After an embeddings error, search uses keywords only for 10 minutes instead of retrying on every question.
+
 ## Knowledge base (RAG) and backups
 
 - **Documents** live in SeaweedFS, an S3-compatible store running on the server (bucket `pushkal-docs`):

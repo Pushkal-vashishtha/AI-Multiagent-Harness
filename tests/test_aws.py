@@ -32,7 +32,7 @@ def test_bedrock_model_is_built_by_init_chat_model(monkeypatch):
                         lambda name, **kw: seen.update(name=name, **kw) or "built")
     assert get_model("bedrock_converse:us.example.model-v1:0") == "built"
     assert seen == {"name": "bedrock_converse:us.example.model-v1:0",
-                    "temperature": 0, "max_retries": 2}
+                    "temperature": 0, "max_retries": 5}
 
 
 def test_bedrock_model_id_keeps_its_version_suffix(monkeypatch):

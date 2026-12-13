@@ -22,6 +22,7 @@ import math
 import os
 import re
 import threading
+import time
 from collections.abc import Iterable
 from dataclasses import dataclass
 
@@ -34,6 +35,7 @@ STOPWORDS = {"the", "are", "what", "how", "many", "much", "does", "our",
              "can", "for", "with", "about", "get", "have", "and", "you"}
 MAX_CHUNK = 1500          # characters; longer sections are split
 OVERLAP = 200
+EMBED_BACKOFF_S = 600   # after an embeddings API failure, keyword-only for 10 min
 RRF_K = 60                # the usual reciprocal-rank-fusion constant
 CANDIDATES = 20           # per ranking, before fusion
 
@@ -212,6 +214,13 @@ class Index:
         self.chunks: dict[str, Chunk] = {}
         self._lock = threading.Lock()
         self._query_vectors: dict[str, list[float]] = {}   # small cache: saves API calls
+        self._paused_until = 0.0    # embeddings API failing: don't hammer it
+
+    def _embeddings_paused(self) -> bool:
+        return time.monotonic() < self._paused_until
+
+    def _pause_embeddings(self) -> None:
+        self._paused_until = time.monotonic() + EMBED_BACKOFF_S
 
     def sync(self, docs) -> None:
         """Embed new chunks, drop chunks of removed or changed documents.
@@ -222,6 +231,8 @@ class Index:
             try:
                 stored = self.store.ids()
                 missing = [c for i, c in current.items() if i not in stored]
+                if self._embeddings_paused():
+                    missing = []            # retried once the pause is over
                 for start in range(0, len(missing), 32):
                     batch = missing[start:start + 32]
                     vectors = self.embedder.embed([f"{c.title}\n{c.text}" for c in batch])
@@ -229,17 +240,21 @@ class Index:
                 self.store.delete(stored - set(current))
             except Exception:
                 # embeddings API down or rate-limited: keyword search still
-                # works; the missing vectors are retried on the next sync
-                log.warning("embedding sync failed; using keyword search", exc_info=True)
+                # works; the missing vectors are retried after a pause
+                self._pause_embeddings()
+                log.warning("embedding sync failed; keyword search for %ss",
+                            EMBED_BACKOFF_S, exc_info=True)
 
     def search(self, query: str, role: str, k: int = 2) -> list[Chunk]:
         allowed = {i: c for i, c in self.chunks.items()
                    if c.access == "all" or role == "hr"}   # filter BEFORE ranking
         rankings = [self._keyword_rank(query, allowed)]
         try:
-            vec = self._query_vector(query)
-            rankings.append(self.store.nearest(vec, set(allowed), CANDIDATES))
+            if not self._embeddings_paused():
+                vec = self._query_vector(query)
+                rankings.append(self.store.nearest(vec, set(allowed), CANDIDATES))
         except Exception:
+            self._pause_embeddings()
             log.warning("query embedding failed; keyword-only search", exc_info=True)
         fused: dict[str, float] = {}
         for ranking in rankings:
