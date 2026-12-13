@@ -67,3 +67,14 @@ def test_knowledge_base_panel_shows_the_index():
     at = start()
     assert not at.exception
     assert any("documents ·" in c.value and "chunks" in c.value for c in at.sidebar.caption)
+
+
+def test_with_google_configured_nobody_gets_in_without_signing_in():
+    at = AppTest.from_file(APP, default_timeout=60)
+    at.secrets["auth"] = {"redirect_uri": "https://x/oauth2callback",
+                          "cookie_secret": "s", "google": {"client_id": "id"}}
+    at.run()
+    assert not at.exception
+    assert any(b.label == "🔐 Sign in with Google" for b in at.button)
+    assert not at.chat_input                      # no chat until signed in
+    assert not at.sidebar.selectbox               # no demo user picker

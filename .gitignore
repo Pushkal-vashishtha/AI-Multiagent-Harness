@@ -14,6 +14,8 @@ deploy/auth.caddy
 deploy/.pgpass
 deploy/.caddy.sum
 deploy/.s3keys
+deploy/.cookie_secret
+deploy/streamlit-secrets.toml
 deploy/s3.json
 data/docs/uploads/
 .terraform/

@@ -115,6 +115,23 @@ curl.exe -H "Authorization: Bearer <pushkal token>" -H "Content-Type: applicatio
 # without "stream": false the answer comes back as a Server-Sent Events stream
 ```
 
+## Google sign-in (optional)
+
+Without it, the UI sits behind a shared password (`UI_PASSWORD`). With it, people sign in with Google, and an allow-list decides who gets in and with which role. Anyone not on the list is refused.
+
+1. **Google Cloud console → APIs & Services**:
+   - **OAuth consent screen:** choose External, leave the app in Testing mode, and add your users as test users.
+   - **Credentials → Create OAuth client ID:** choose Web application, with the redirect URI `https://<your sslip.io host>/oauth2callback`.
+2. Store the settings in SSM, then re-run the Deploy workflow:
+
+```powershell
+aws ssm put-parameter --name /pushkal-ai/GOOGLE_CLIENT_ID --type String --value "<client id>"
+aws ssm put-parameter --name /pushkal-ai/GOOGLE_CLIENT_SECRET --type SecureString --value "<client secret>"
+aws ssm put-parameter --name /pushkal-ai/ALLOWED_USERS --type String --value "you@gmail.com:hr,friend@gmail.com"
+```
+
+`ALLOWED_USERS` is `email[:role]` separated by commas, and the role is `employee` (the default) or `hr`. `deploy.sh` writes Streamlit's `secrets.toml`, readable only by the app user, with a cookie secret generated on the server. The OAuth client secret never becomes an environment variable. To go back to the password prompt, delete `GOOGLE_CLIENT_ID` from SSM and redeploy.
+
 ## Knowledge base (RAG) and backups
 
 - **Documents** live in SeaweedFS, an S3-compatible store running on the server (bucket `pushkal-docs`):

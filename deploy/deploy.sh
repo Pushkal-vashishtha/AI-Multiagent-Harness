@@ -23,16 +23,43 @@ aws ssm get-parameters-by-path --region "$REGION" --path "$PREFIX/" \
   while IFS=$'\t' read -r name value; do
     printf '%s=%s\n' "${name##*/}" "$value"
   done > app.env.new
-for required in MODEL API_TOKENS UI_PASSWORD; do
-  grep -q "^$required=" app.env.new || { echo "missing SSM parameter $PREFIX/$required" >&2; exit 1; }
+param() { grep "^$1=" app.env.new | cut -d= -f2- || true; }
+SITE_ADDRESS="${PUBLIC_IP//./-}.sslip.io"
+GOOGLE_CLIENT_ID=$(param GOOGLE_CLIENT_ID)
+GOOGLE_CLIENT_SECRET=$(param GOOGLE_CLIENT_SECRET)
+required="MODEL API_TOKENS"
+if [ -n "$GOOGLE_CLIENT_ID" ]; then required+=" GOOGLE_CLIENT_SECRET ALLOWED_USERS"; else required+=" UI_PASSWORD"; fi
+for name in $required; do
+  grep -q "^$name=" app.env.new || { echo "missing SSM parameter $PREFIX/$name" >&2; exit 1; }
 done
 
-# 2. The UI password: Caddy wants a bcrypt hash, the app never sees it
-UI_USER=$(grep '^UI_USER=' app.env.new | cut -d= -f2- || true)
-UI_PASSWORD=$(grep '^UI_PASSWORD=' app.env.new | cut -d= -f2-)
-HASH=$(docker run --rm caddy:2-alpine caddy hash-password --plaintext "$UI_PASSWORD")
-printf 'basic_auth {\n\t%s %s\n}\n' "${UI_USER:-admin}" "$HASH" > auth.caddy
-grep -vE '^(UI_USER|UI_PASSWORD)=' app.env.new > app.env
+# 2. Who can open the UI
+UI_USER=$(param UI_USER)
+UI_PASSWORD=$(param UI_PASSWORD)
+[ -s .cookie_secret ] || openssl rand -hex 32 > .cookie_secret
+if [ -n "$GOOGLE_CLIENT_ID" ]; then
+  # Google sign-in (OIDC) inside the app; ALLOWED_USERS decides who gets in.
+  # The password prompt in front of the UI is switched off.
+  : > auth.caddy
+  cat > streamlit-secrets.toml <<TOML
+[auth]
+redirect_uri = "https://$SITE_ADDRESS/oauth2callback"
+cookie_secret = "$(cat .cookie_secret)"
+
+[auth.google]
+client_id = "$GOOGLE_CLIENT_ID"
+client_secret = "$GOOGLE_CLIENT_SECRET"
+server_metadata_url = "https://accounts.google.com/.well-known/openid-configuration"
+TOML
+else
+  # Shared password in front of the UI: Caddy wants a bcrypt hash
+  HASH=$(docker run --rm caddy:2-alpine caddy hash-password --plaintext "$UI_PASSWORD")
+  printf 'basic_auth {\n\t%s %s\n}\n' "${UI_USER:-admin}" "$HASH" > auth.caddy
+  : > streamlit-secrets.toml
+fi
+chown 1000:1000 streamlit-secrets.toml && chmod 400 streamlit-secrets.toml   # the app user only
+# the app gets neither the UI password nor the OAuth client secret as env vars
+grep -vE '^(UI_USER|UI_PASSWORD|GOOGLE_CLIENT_ID|GOOGLE_CLIENT_SECRET)=' app.env.new > app.env
 rm -f app.env.new
 
 # 3. Postgres password and object-store keys: made once on this server,
@@ -48,7 +75,7 @@ chmod 644 s3.json
 
 cat > .env <<ENV
 IMAGE=$IMAGE
-SITE_ADDRESS=${PUBLIC_IP//./-}.sslip.io
+SITE_ADDRESS=$SITE_ADDRESS
 POSTGRES_PASSWORD=$(cat .pgpass)
 S3_ACCESS_KEY=$S3_ACCESS_KEY
 S3_SECRET_KEY=$S3_SECRET_KEY
@@ -67,7 +94,7 @@ docker compose -f docker-compose.prod.yml up -d --remove-orphans
 # Caddy reads its config once, and its single-file mounts keep pointing at
 # the old files after git checkout replaces them. Recreate it (certificates
 # are kept in the caddy_data volume) when the Caddyfile or UI login changed.
-caddy_sum=$( { sha256sum Caddyfile; printf '%s:%s' "${UI_USER:-admin}" "$UI_PASSWORD" | sha256sum; } | sha256sum | cut -d' ' -f1)
+caddy_sum=$( { sha256sum Caddyfile; printf '%s:%s:%s' "${UI_USER:-admin}" "$UI_PASSWORD" "$GOOGLE_CLIENT_ID" | sha256sum; } | sha256sum | cut -d' ' -f1)
 if [ "$caddy_sum" != "$(cat .caddy.sum 2>/dev/null)" ]; then
   docker compose -f docker-compose.prod.yml up -d --force-recreate --no-deps caddy
   echo "$caddy_sum" > .caddy.sum

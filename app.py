@@ -11,6 +11,7 @@ from langgraph.types import Command
 
 from pushkal_agent import rag
 from pushkal_agent.agent import build_agent
+from pushkal_agent.auth_ui import google_configured, parse_allowed, user_from_claims
 from pushkal_agent.config import load_aws_secrets
 from pushkal_agent.docs_source import UploadError, load_docs, save_upload
 from pushkal_agent.mcp_tools import mcp_status
@@ -41,7 +42,27 @@ def system():
 
 agent, state, trace = system()
 st.sidebar.markdown(brand(), unsafe_allow_html=True)
-user = DEMO_USERS[st.sidebar.selectbox("Signed in as", list(DEMO_USERS))]
+if google_configured(st.secrets):
+    # Google sign-in (OIDC, handled by Streamlit), then a deny-by-default
+    # allow-list maps the verified email to a role.
+    if not st.user.get("is_logged_in", False):
+        st.markdown(hero("Guest", "not signed in", "sign in to chat",
+                         False), unsafe_allow_html=True)
+        st.markdown("#### Sign in to use the assistant")
+        st.button("🔐 Sign in with Google", on_click=st.login, args=("google",),
+                  type="primary")
+        st.stop()
+    claims = {k: st.user.get(k) for k in ("email", "email_verified", "name", "given_name")}
+    user = user_from_claims(claims, parse_allowed())
+    if user is None:
+        st.error("Your Google account is not on this assistant's allow-list. "
+                 "Ask the administrator to add your email.")
+        st.button("Sign out", on_click=st.logout)
+        st.stop()
+    st.sidebar.caption(f"Signed in as **{user.name}** · {user.role}")
+    st.sidebar.button("Sign out", on_click=st.logout, use_container_width=True)
+else:
+    user = DEMO_USERS[st.sidebar.selectbox("Signed in as", list(DEMO_USERS))]
 model_name = describe(get_model())
 
 # ---------------------------------------------------------------- chats
