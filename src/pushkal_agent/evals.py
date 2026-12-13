@@ -31,6 +31,8 @@ GOLDEN = [
      "tools": DOCS, "expect": "24 days"},
     {"q": "What is the hotel limit per night in a major city?",
      "tools": DOCS, "expect": "$220"},
+    {"q": "What is the travel per diem?", "tools": DOCS, "expect": "$75",
+     "why": "the answer lives in a PDF (travel-policy.pdf)"},
     {"q": "How much is 24 * 3 + 5?", "tools": {"calculator"}, "expect": "77"},
     {"q": "How many weeks of parental leave do primary carers get?",
      "tools": DOCS, "expect": "20 weeks"},

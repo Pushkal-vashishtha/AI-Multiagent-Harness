@@ -61,3 +61,9 @@ def test_starter_question_sends_a_message():
                    if b.label == "How many days of annual leave do I get?")
     starter.click().run()
     assert not at.exception and "24 days" in answers(at)
+
+
+def test_knowledge_base_panel_shows_the_index():
+    at = start()
+    assert not at.exception
+    assert any("documents ·" in c.value and "chunks" in c.value for c in at.sidebar.caption)

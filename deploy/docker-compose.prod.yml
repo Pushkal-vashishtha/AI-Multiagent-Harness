@@ -1,6 +1,7 @@
 # Production stack on the EC2 server. Started by deploy.sh; don't run it by
 # hand on a laptop (use the root docker-compose.yml there).
-#   IMAGE, SITE_ADDRESS, POSTGRES_PASSWORD come from deploy/.env (written by deploy.sh)
+#   IMAGE, SITE_ADDRESS, POSTGRES_PASSWORD, S3_ACCESS_KEY, S3_SECRET_KEY come
+#   from deploy/.env (written by deploy.sh)
 #   app keys come from deploy/app.env (written from SSM Parameter Store)
 x-app: &app
   image: ${IMAGE}
@@ -9,6 +10,12 @@ x-app: &app
     APP_ENV: prod
     DATABASE_URL: postgresql://assistant:${POSTGRES_PASSWORD}@db:5432/assistant
     LOG_JSON: "true"
+    # knowledge base in SeaweedFS (S3-compatible); vectors in Postgres (pgvector)
+    DOCS_S3_URI: s3://pushkal-docs
+    S3_ENDPOINT_URL: http://s3:8333
+    AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY}
+    AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY}
+    AWS_DEFAULT_REGION: us-east-1
   restart: unless-stopped
   read_only: true
   tmpfs: [/tmp, "/home/app:uid=1000,gid=1000,mode=0700"]   # the app user (uid 1000) owns its home
@@ -16,10 +23,18 @@ x-app: &app
   cap_drop: [ALL]
   depends_on:
     db: {condition: service_healthy}
+    storage-init: {condition: service_completed_successfully}
+
+x-rclone-env: &rclone-env
+  RCLONE_CONFIG_S3_TYPE: s3
+  RCLONE_CONFIG_S3_PROVIDER: SeaweedFS
+  RCLONE_CONFIG_S3_ENDPOINT: http://s3:8333
+  RCLONE_CONFIG_S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY}
+  RCLONE_CONFIG_S3_SECRET_ACCESS_KEY: ${S3_SECRET_KEY}
 
 services:
   db:
-    image: postgres:17-alpine
+    image: pgvector/pgvector:1.0.0-pg17       # Postgres 17 + the vector extension
     environment:
       POSTGRES_USER: assistant
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
@@ -31,6 +46,35 @@ services:
       test: ["CMD-SHELL", "pg_isready -U assistant"]
       interval: 5s
       retries: 20
+
+  # S3-compatible object store: documents (pushkal-docs) and backups
+  # (pushkal-backups). Only reachable inside this compose network.
+  s3:
+    image: chrislusf/seaweedfs:4.57
+    command: ["server", "-dir=/data", "-ip=s3", "-ip.bind=0.0.0.0",
+              "-s3", "-s3.port=8333", "-s3.config=/etc/seaweedfs/s3.json",
+              "-master.volumeSizeLimitMB=256", "-volume.max=8"]
+    volumes:
+      - s3data:/data
+      - ./s3.json:/etc/seaweedfs/s3.json:ro
+    restart: unless-stopped
+    security_opt: [no-new-privileges:true]
+
+  # One-shot: create the buckets and sync the handbook from this git commit
+  # into pushkal-docs/docs/ (uploads live in pushkal-docs/uploads/, untouched).
+  storage-init:
+    image: rclone/rclone:1.76.1
+    environment: *rclone-env
+    volumes: [../data/docs:/seed:ro]
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        for i in $$(seq 1 30); do rclone mkdir s3:pushkal-docs && break; sleep 2; done
+        rclone mkdir s3:pushkal-backups
+        rclone sync /seed s3:pushkal-docs/docs --exclude "uploads/**"
+    depends_on: [s3]
+    restart: "no"
+    security_opt: [no-new-privileges:true]
 
   api:
     <<: *app
@@ -63,5 +107,6 @@ services:
 
 volumes:
   pgdata:
+  s3data:
   caddy_data:
   caddy_config:

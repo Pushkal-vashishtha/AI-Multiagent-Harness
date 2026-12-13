@@ -13,4 +13,5 @@ toolbarMode = "minimal"
 gatherUsageStats = false
 
 [server]
+maxUploadSize = 10          # MB; the app re-checks MAX_UPLOAD_MB server-side
 enableXsrfProtection = true

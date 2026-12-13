@@ -9,8 +9,10 @@ import uuid
 import streamlit as st
 from langgraph.types import Command
 
+from pushkal_agent import rag
 from pushkal_agent.agent import build_agent
 from pushkal_agent.config import load_aws_secrets
+from pushkal_agent.docs_source import UploadError, load_docs, save_upload
 from pushkal_agent.mcp_tools import mcp_status
 from pushkal_agent.memory import facts, save_thread, threads
 from pushkal_agent.models import describe, get_model
@@ -60,6 +62,22 @@ with st.sidebar.expander(f"Memory · {len(facts(state.store, user.user_id))} fac
         if rm.button("✕", key=f"forget-{f['key']}"):
             state.store.delete(("memories", user.user_id), f["key"])
             st.rerun()
+with st.sidebar.expander("📄 Knowledge base"):
+    index = rag.get_index()
+    index.sync(load_docs())
+    info = index.stats()
+    st.caption(f"{info['documents']} documents · {info['chunks']} chunks · "
+               f"embeddings: {info['embeddings']}")
+    upload = st.file_uploader("Add a PDF, Word, Markdown or text file",
+                              type=["pdf", "docx", "md", "txt"], key="upload")
+    hr_only = user.role == "hr" and st.checkbox("HR only (hidden from employees)")
+    if upload is not None and st.button("Add to knowledge base",
+                                        use_container_width=True):
+        try:
+            name = save_upload(upload.name, upload.getvalue(), hr_only)
+            st.success(f"Added {name}. Ask about it in the chat.")
+        except UploadError as e:
+            st.error(str(e))
 with st.sidebar.expander("Connections (MCP)"):
     for srv in mcp_status():
         st.write(("🟢 " if srv.ok else "🔴 ") + srv.name, ", ".join(srv.tools)

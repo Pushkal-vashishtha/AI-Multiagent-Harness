@@ -115,6 +115,30 @@ curl.exe -H "Authorization: Bearer <pushkal token>" -H "Content-Type: applicatio
 # without "stream": false the answer comes back as a Server-Sent Events stream
 ```
 
+## Knowledge base (RAG) and backups
+
+- **Documents** live in SeaweedFS, an S3-compatible store running on the server (bucket `pushkal-docs`):
+  - `docs/` is synced from `data/docs/` in git on every deploy
+  - `uploads/all/` and `uploads/hr/` hold the files people add with the UI's **Knowledge base** panel or `POST /api/v1/documents`
+  - PDF, DOCX, Markdown and text files, up to 10 MB each
+- **Search** is hybrid: keyword ranking plus vector similarity, fused with RRF. HR-only chunks are removed before ranking. Vectors are stored in Postgres with pgvector.
+- **Embeddings** come from `EMBEDDING_MODEL` (SSM). The free option is `openrouter:nvidia/nemotron-3.5-embed-1b:free`. If the API is down, search falls back to keywords only.
+- **Backups:** a nightly `pg_dump` at 02:15 UTC goes to the bucket `pushkal-backups/db/`, and 7 days are kept. It holds chats, memories and vectors. To run one now: `sudo bash /opt/app/deploy/backup.sh`.
+
+Restore a backup (in a Session Manager shell on the server):
+
+```bash
+cd /opt/app/deploy
+C="docker compose -f docker-compose.prod.yml"
+$C run --rm --no-deps --entrypoint rclone storage-init ls s3:pushkal-backups/db   # pick a file
+$C run --rm -T --no-deps --entrypoint rclone storage-init cat s3:pushkal-backups/db/<file>.sql.gz \
+  | gunzip | $C exec -T db psql -U assistant assistant
+```
+
+The backups sit on the same server as the database, so they protect against mistakes (a bad deploy, deleted data), not against losing the server. For that, point a second rclone remote at AWS S3, Backblaze B2 or Google Drive and copy `pushkal-backups` there.
+
+To use MinIO, Garage or real AWS S3 instead of SeaweedFS, change `S3_ENDPOINT_URL` and the keys. The app only uses the plain S3 API.
+
 ## Day to day
 
 | Task | How |

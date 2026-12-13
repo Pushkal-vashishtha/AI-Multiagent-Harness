@@ -13,6 +13,9 @@ deploy/app.env*
 deploy/auth.caddy
 deploy/.pgpass
 deploy/.caddy.sum
+deploy/.s3keys
+deploy/s3.json
+data/docs/uploads/
 .terraform/
 *.tfstate
 *.tfstate.*

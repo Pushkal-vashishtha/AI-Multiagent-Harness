@@ -110,6 +110,10 @@ class Settings:
     docs_s3_uri: str = ""          # s3://bucket/prefix ("" = docs_dir on disk)
     docs_cache_seconds: int = 60   # how long S3 docs are reused before re-listing
     redis_url: str = ""            # shared rate limits across containers ("" = in memory)
+    # ---- RAG
+    s3_endpoint_url: str = ""      # S3-compatible store (SeaweedFS, MinIO…); "" = AWS S3
+    embedding_model: str = ""      # provider:model for embeddings ("" = offline hash vectors)
+    max_upload_mb: int = 10        # largest document a user can upload
 
     def problems(self) -> list[str]:
         """Settings that are fine for a laptop but unsafe in production."""
@@ -130,6 +134,7 @@ class Settings:
     def from_env(cls) -> Settings:
         return cls(
             model=os.getenv("MODEL", "fake"),
+            docs_dir=pathlib.Path(os.getenv("DOCS_DIR") or ROOT / "data" / "docs"),
             mcp_servers=tuple(s.strip() for s in os.getenv(
                 "MCP_SERVERS", "directory").split(",") if s.strip()),
             tavily_api_key=os.getenv("TAVILY_API_KEY", ""),
@@ -159,6 +164,9 @@ class Settings:
             docs_s3_uri=os.getenv("DOCS_S3_URI", ""),
             docs_cache_seconds=_int("DOCS_CACHE_SECONDS", 60),
             redis_url=os.getenv("REDIS_URL", ""),
+            s3_endpoint_url=os.getenv("S3_ENDPOINT_URL", ""),
+            embedding_model=os.getenv("EMBEDDING_MODEL", ""),
+            max_upload_mb=_int("MAX_UPLOAD_MB", 10),
         )
 
 

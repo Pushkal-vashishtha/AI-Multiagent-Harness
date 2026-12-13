@@ -21,13 +21,15 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import JSONResponse, StreamingResponse
 from langgraph.types import Command
 from pydantic import BaseModel
 
+from .. import rag
 from ..agent import build_agent
 from ..config import load_aws_secrets, settings
+from ..docs_source import UploadError, load_docs, save_upload
 from ..memory import facts, save_thread, threads
 from ..observability import Trace
 from ..persistence import State, is_ready, open_state
@@ -184,6 +186,33 @@ def memories(user: User, svc: Svc):
 def forget(key: str, user: User,
            svc: Svc):
     svc.state.store.delete(("memories", user.user_id), key)
+
+
+# ---------------------------------------------------------------- knowledge base
+@app.get("/v1/documents")
+def documents(user: User):
+    """The documents this user can search, plus index stats."""
+    index = rag.get_index()
+    index.sync(load_docs())
+    visible = sorted({c.doc for c in index.chunks.values()
+                      if c.access == "all" or user.role == "hr"})
+    return {"documents": visible, "index": index.stats()}
+
+
+@app.post("/v1/documents", status_code=201)
+def upload_document(user: User, file: Annotated[UploadFile, File()],
+                    hr_only: Annotated[bool, Form()] = False):
+    """Add a PDF, DOCX, Markdown or text file to the knowledge base."""
+    if hr_only and user.role != "hr":
+        raise HTTPException(403, "Only HR can add HR-only documents")
+    limit = settings().max_upload_mb * 1024 * 1024
+    data = file.file.read(limit + 1)             # never read more than the limit
+    try:
+        name = save_upload(file.filename or "document", data, hr_only)
+    except UploadError as e:
+        raise HTTPException(422, str(e)) from e
+    log.info("upload user=%s name=%s hr_only=%s", user.user_id, name, hr_only)
+    return {"name": name, "hr_only": hr_only}
 
 
 @app.get("/healthz")
