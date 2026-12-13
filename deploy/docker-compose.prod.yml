@@ -1,0 +1,67 @@
+# Production stack on the EC2 server. Started by deploy.sh; don't run it by
+# hand on a laptop (use the root docker-compose.yml there).
+#   IMAGE, SITE_ADDRESS, POSTGRES_PASSWORD come from deploy/.env (written by deploy.sh)
+#   app keys come from deploy/app.env (written from SSM Parameter Store)
+x-app: &app
+  image: ${IMAGE}
+  env_file: [app.env]
+  environment:
+    APP_ENV: prod
+    DATABASE_URL: postgresql://assistant:${POSTGRES_PASSWORD}@db:5432/assistant
+    LOG_JSON: "true"
+  restart: unless-stopped
+  read_only: true
+  tmpfs: [/tmp, /home/app]
+  security_opt: [no-new-privileges:true]
+  cap_drop: [ALL]
+  depends_on:
+    db: {condition: service_healthy}
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: assistant
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: assistant
+    volumes: [pgdata:/var/lib/postgresql/data]
+    restart: unless-stopped
+    security_opt: [no-new-privileges:true]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U assistant"]
+      interval: 5s
+      retries: 20
+
+  api:
+    <<: *app
+    command: ["uvicorn", "pushkal_agent.service.api:app", "--host", "0.0.0.0",
+              "--port", "8000", "--root-path", "/api", "--proxy-headers",
+              "--forwarded-allow-ips", "*"]
+
+  web:
+    <<: *app
+    command: ["streamlit", "run", "app.py", "--server.address=0.0.0.0",
+              "--server.headless=true"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8501/_stcore/health')"]
+      interval: 30s
+      start_period: 60s
+
+  caddy:
+    image: caddy:2-alpine
+    ports: ["80:80", "443:443"]
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./auth.caddy:/etc/caddy/auth.caddy:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    restart: unless-stopped
+    security_opt: [no-new-privileges:true]
+    depends_on: [api, web]
+
+volumes:
+  pgdata:
+  caddy_data:
+  caddy_config:

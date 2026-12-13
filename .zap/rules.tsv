@@ -1,0 +1,6 @@
+10035	FAIL	Strict-Transport-Security header missing
+10021	FAIL	X-Content-Type-Options header missing
+10020	FAIL	Anti-clickjacking header missing
+10036	FAIL	Server leaks version information
+10037	FAIL	Server leaks X-Powered-By
+10049	IGNORE	Non-storable content (informational)

@@ -73,6 +73,10 @@ docker compose up --build
 | Anthropic | `MODEL=anthropic:<model id>` + `ANTHROPIC_API_KEY` | Paid |
 | OpenAI | `MODEL=openai:<model id>` + `OPENAI_API_KEY` | Paid |
 
+## Deploying
+
+Free-tier AWS deployment (one EC2 server, HTTPS, OIDC deploys from GitHub Actions, no stored keys): see [docs/DEPLOY.md](docs/DEPLOY.md).
+
 ## Development
 
 ```bash

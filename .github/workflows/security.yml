@@ -89,3 +89,34 @@ jobs:
           format: spdx-json
           output-file: sbom.spdx.json
           upload-artifact: true
+
+  iac:
+    name: IaC (Terraform validate + Checkov)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: hashicorp/setup-terraform@v3
+      - name: terraform fmt and validate
+        working-directory: infra/terraform
+        run: |
+          terraform fmt -check -recursive
+          terraform init -backend=false -input=false
+          terraform validate
+      - uses: astral-sh/setup-uv@v6
+      - name: Checkov (any failed check fails the build)
+        run: uvx checkov -d infra/terraform --framework terraform --quiet --compact
+      - name: Validate production compose file
+        working-directory: deploy
+        run: |
+          touch app.env auth.caddy
+          IMAGE=x SITE_ADDRESS=x POSTGRES_PASSWORD=x docker compose -f docker-compose.prod.yml config -q
+      - name: Validate Caddyfile
+        working-directory: deploy
+        run: |
+          hash=$(docker run --rm caddy:2-alpine caddy hash-password --plaintext "ci-$RANDOM-$RANDOM")
+          printf 'basic_auth {\n\tadmin %s\n}\n' "$hash" > auth.caddy
+          docker run --rm -e SITE_ADDRESS=1-2-3-4.sslip.io -v "$PWD:/etc/caddy:ro" caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile
+      - name: ShellCheck deploy scripts
+        run: uvx --from shellcheck-py shellcheck deploy/deploy.sh && uvx --from shellcheck-py shellcheck -s bash infra/terraform/user_data.sh.tftpl

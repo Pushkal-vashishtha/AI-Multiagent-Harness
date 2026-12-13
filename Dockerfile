@@ -11,6 +11,9 @@ COPY . .
 RUN uv sync --frozen --no-dev --extra postgres --extra aws --extra redis
 
 FROM python:3.13-slim
+LABEL org.opencontainers.image.source="https://github.com/Pushkal-vashishtha/AI-Multiagent-Harness" \
+      org.opencontainers.image.description="Pushkal AI Assistant" \
+      org.opencontainers.image.licenses="MIT"
 COPY --from=ghcr.io/astral-sh/uv:0.8 /uv /uvx /bin/
 # Pull Debian security fixes newer than the base image (Trivy gate)
 RUN apt-get update \
