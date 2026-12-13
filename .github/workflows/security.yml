@@ -27,9 +27,11 @@ jobs:
         with:
           fetch-depth: 0           # scan the whole history, not just the tip
           persist-credentials: false
-      - uses: gitleaks/gitleaks-action@v2
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Gitleaks over the full git history
+        run: >
+          docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/repo"
+          ghcr.io/gitleaks/gitleaks:v8.21.2
+          git /repo --redact --verbose --exit-code 1
 
   sast:
     name: SAST (Bandit + Semgrep)

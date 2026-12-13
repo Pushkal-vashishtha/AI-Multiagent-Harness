@@ -12,7 +12,11 @@ RUN uv sync --frozen --no-dev --extra postgres --extra aws --extra redis
 
 FROM python:3.13-slim
 COPY --from=ghcr.io/astral-sh/uv:0.8 /uv /uvx /bin/
-RUN useradd --create-home app
+# Pull Debian security fixes newer than the base image (Trivy gate)
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd --create-home app
 WORKDIR /app
 COPY --from=build --chown=app /app /app
 USER app
