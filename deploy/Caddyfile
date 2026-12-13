@@ -1,8 +1,9 @@
 # Caddy gets and renews a free Let's Encrypt certificate for SITE_ADDRESS
 # (an <ip>.sslip.io name), redirects HTTP to HTTPS and adds security headers.
-{$SITE_ADDRESS} {
-	encode zstd gzip
 
+# Applied to normal responses AND to error responses (e.g. the 401 login
+# prompt): Caddy's error path skips the site's header directives otherwise.
+(security_headers) {
 	header {
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
 		X-Content-Type-Options "nosniff"
@@ -12,6 +13,11 @@
 		Cross-Origin-Opener-Policy "same-origin"
 		-Server
 	}
+}
+
+{$SITE_ADDRESS} {
+	encode zstd gzip
+	import security_headers
 
 	# Health check for the deploy job and uptime monitors (no secrets in it)
 	handle /healthz {
@@ -27,5 +33,10 @@
 	handle {
 		import auth.caddy
 		reverse_proxy web:8501
+	}
+
+	handle_errors {
+		import security_headers
+		respond "{err.status_code} {err.status_text}" {err.status_code}
 	}
 }
