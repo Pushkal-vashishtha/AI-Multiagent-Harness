@@ -1,4 +1,4 @@
-"""Branch 09: the assistant as a service.
+"""The assistant as a service (FastAPI).
 
     api.py        HTTP API (FastAPI): chat (streaming), approvals, threads,
                   memories, health and readiness

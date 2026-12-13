@@ -26,19 +26,20 @@ The bundled demo is **PV Labs**, a made-up company. Swap the files in `data/docs
 
 ```mermaid
 flowchart LR
-    U[User] --> UI[Streamlit UI]
-    C[Other apps] --> API[FastAPI service]
-    UI --> H[Harness: guardrails, limits, memory]
+    U[Employee] -->|Google sign-in| UI[Streamlit UI]
+    C[Other apps] -->|bearer token| API[FastAPI service]
+    UI --> H[Harness: guardrails, limits, memory, approval]
     API --> H
     H --> S[Supervisor agent]
-    S --> D[Docs agent] --> DOCS[(data/docs)]
+    S --> D[Docs agent] --> RAG[Hybrid RAG: pgvector + keywords]
+    RAG --> S3[(SeaweedFS: PDFs, DOCX, uploads)]
     S --> W[Web agent] --> MCP1[Tavily / fetch MCP]
     S --> P[People agent] --> MCP2[Directory MCP]
-    H --> DB[(SQLite / Postgres)]
-    H -.-> LF[Langfuse]
+    H --> DB[(Postgres: chats, memories, vectors)]
+    H --> LLM[Groq / OpenRouter]
 ```
 
-More detail: [docs/HLD.md](docs/HLD.md), [docs/LLD.md](docs/LLD.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Design docs: [High-level design](docs/HLD.md) · [Low-level design](docs/LLD.md) · [Flow diagrams](docs/FLOWS.md) · [Deploying](docs/DEPLOY.md).
 
 ## Quickstart
 

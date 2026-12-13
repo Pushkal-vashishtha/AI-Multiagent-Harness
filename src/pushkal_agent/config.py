@@ -100,13 +100,13 @@ class Settings:
     langfuse_enabled: bool = False # both LANGFUSE keys set (the SDK reads them)
     small_model: str = ""          # ModelRouterMiddleware: both set = routing on
     large_model: str = ""
-    # ---- service (branch 09)
+    # ---- service
     app_env: str = "dev"           # dev | prod (prod refuses unsafe settings)
     database_url: str = ""         # postgresql://… or DB_* parts ("" = SQLite)
     api_tokens: str = ""           # "token:user_id,…" ("" in dev = demo tokens)
     rate_limit_per_min: int = 20   # requests per user per minute
     log_json: bool = False
-    # ---- AWS (branch 10)
+    # ---- AWS
     docs_s3_uri: str = ""          # s3://bucket/prefix ("" = docs_dir on disk)
     docs_cache_seconds: int = 60   # how long S3 docs are reused before re-listing
     redis_url: str = ""            # shared rate limits across containers ("" = in memory)
