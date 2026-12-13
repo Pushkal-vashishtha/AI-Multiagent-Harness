@@ -99,12 +99,18 @@ if [ "$caddy_sum" != "$(cat .caddy.sum 2>/dev/null)" ]; then
   docker compose -f docker-compose.prod.yml up -d --force-recreate --no-deps caddy
   echo "$caddy_sum" > .caddy.sum
 fi
-docker image prune -af --filter "until=72h" >/dev/null
 
 # 5. Wait for the API to report healthy
 for _ in $(seq 1 36); do
   status=$(docker inspect -f '{{.State.Health.Status}}' "$(docker compose -f docker-compose.prod.yml ps -q api)")
-  [ "$status" = healthy ] && { echo "deployed $IMAGE"; exit 0; }
+  if [ "$status" = healthy ]; then
+    # Only now drop images no container uses: every deploy pulls a ~1.3 GB
+    # image and the 20 GB disk fills in a day of deploys otherwise. Older
+    # versions stay in GHCR for a rollback.
+    docker image prune -af >/dev/null
+    df -h / | awk 'NR==2 {print "disk used: " $5}'
+    echo "deployed $IMAGE"; exit 0
+  fi
   sleep 5
 done
 docker compose -f docker-compose.prod.yml logs --tail 50 api >&2
