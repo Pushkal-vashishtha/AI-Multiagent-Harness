@@ -53,3 +53,11 @@ def test_a_paused_approval_survives_a_page_refresh():
     fresh.run()
     at = fresh
     assert any(b.label == "✅ Approve" for b in at.button)
+
+
+def test_starter_question_sends_a_message():
+    at = start()
+    starter = next(b for b in at.button
+                   if b.label == "How many days of annual leave do I get?")
+    starter.click().run()
+    assert not at.exception and "24 days" in answers(at)

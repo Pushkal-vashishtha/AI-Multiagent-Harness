@@ -1,6 +1,6 @@
-"""Pushkal AI Assistant for PV Labs employees.  Run:  uv run streamlit run app.py
+"""Pushkal AI Assistant: the Streamlit screen.  Run:  uv run streamlit run app.py
 
-Branch 08: every step is traced (in the app, and in Langfuse if configured).
+Every step is traced (in the app, and in Langfuse if configured).
 """
 from __future__ import annotations
 
@@ -18,9 +18,12 @@ from pushkal_agent.observability import Trace, langfuse_enabled
 from pushkal_agent.persistence import open_state
 from pushkal_agent.run import stream_run, thread
 from pushkal_agent.tools import OUTBOX
+from pushkal_agent.ui_theme import CSS, STARTERS, brand, card, hero
 from pushkal_agent.user_context import DEMO_USERS
 
-st.set_page_config(page_title="Pushkal AI Assistant", page_icon="💬")
+st.set_page_config(page_title="Pushkal AI Assistant", page_icon="🤖",
+                   layout="centered", initial_sidebar_state="expanded")
+st.markdown(CSS, unsafe_allow_html=True)
 S = st.session_state
 
 
@@ -35,8 +38,9 @@ def system():
 
 
 agent, state, trace = system()
+st.sidebar.markdown(brand(), unsafe_allow_html=True)
 user = DEMO_USERS[st.sidebar.selectbox("Signed in as", list(DEMO_USERS))]
-st.sidebar.caption(f"Model: {describe(get_model())}")
+model_name = describe(get_model())
 
 # ---------------------------------------------------------------- chats
 mine = threads(state.store, user.user_id)
@@ -61,8 +65,8 @@ with st.sidebar.expander("Connections (MCP)"):
         st.write(("🟢 " if srv.ok else "🔴 ") + srv.name, ", ".join(srv.tools)
                  or srv.error)
 
-st.title("🤖 Pushkal AI Assistant")
-st.caption(f"Branch 08 · traced · signed in as {user.name} ({user.role})")
+st.markdown(hero(user.name, user.role, model_name, langfuse_enabled()),
+            unsafe_allow_html=True)
 
 # ---------------------------------------------------------------- history (from the checkpointer)
 S.setdefault("steps", {})                     # answer id -> its tool steps
@@ -119,9 +123,21 @@ if pending:
         if decision:
             run(Command(resume={"decisions": [decision]}))
 
+# ---------------------------------------------------------------- welcome
+if not saved and not pending:
+    st.markdown("#### What can I help you with today?")
+    for col, (area, icon, about, examples) in zip(
+            st.columns(len(STARTERS)), STARTERS, strict=True):
+        with col.container(border=True):
+            st.markdown(card(area, icon, about), unsafe_allow_html=True)
+            for q in examples:
+                if st.button(q, key=f"starter-{q}", use_container_width=True):
+                    S.queued = q
+
 # ---------------------------------------------------------------- input
-if prompt := st.chat_input("Ask about leave, people, news, or tell me about you…",
-                           disabled=bool(pending)):
+typed = st.chat_input("Ask about HR policy, IT issues, customers, colleagues…",
+                      disabled=bool(pending))
+if prompt := typed or S.pop("queued", None):
     st.chat_message("user").markdown(prompt)
     if not saved:
         save_thread(state.store, user.user_id, S.thread, prompt)
