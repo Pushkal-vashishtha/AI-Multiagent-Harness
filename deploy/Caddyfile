@@ -1,0 +1,31 @@
+# Caddy gets and renews a free Let's Encrypt certificate for SITE_ADDRESS
+# (an <ip>.sslip.io name), redirects HTTP to HTTPS and adds security headers.
+{$SITE_ADDRESS} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		Cross-Origin-Opener-Policy "same-origin"
+		-Server
+	}
+
+	# Health check for the deploy job and uptime monitors (no secrets in it)
+	handle /healthz {
+		reverse_proxy api:8000
+	}
+
+	# The API has its own bearer-token auth and rate limits
+	handle_path /api/* {
+		reverse_proxy api:8000
+	}
+
+	# The UI has no login of its own, so it sits behind a password
+	handle {
+		import auth.caddy
+		reverse_proxy web:8501
+	}
+}

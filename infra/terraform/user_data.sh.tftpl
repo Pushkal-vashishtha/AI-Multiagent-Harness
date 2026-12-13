@@ -1,0 +1,24 @@
+#!/bin/bash
+# First boot only: swap, Docker, AWS CLI, and the app's deploy files.
+set -euxo pipefail
+
+# t3.micro has 1 GB RAM: add 2 GB swap so the API, UI and Postgres fit
+if [ ! -f /swapfile ]; then
+  fallocate -l 2G /swapfile
+  chmod 600 /swapfile
+  mkswap /swapfile
+  swapon /swapfile
+  echo '/swapfile none swap sw 0 0' >> /etc/fstab
+fi
+
+export DEBIAN_FRONTEND=noninteractive
+apt-get update
+apt-get install -y docker.io docker-compose-v2 git unattended-upgrades
+systemctl enable --now docker
+snap install aws-cli --classic
+
+# Security updates install automatically (Ubuntu's default, made explicit)
+dpkg-reconfigure -f noninteractive unattended-upgrades
+
+# shellcheck disable=SC2154  # repo_url is filled in by Terraform templatefile()
+[ -d /opt/app ] || git clone --depth 1 "${repo_url}" /opt/app

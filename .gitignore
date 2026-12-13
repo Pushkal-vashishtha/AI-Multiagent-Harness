@@ -6,3 +6,16 @@ __pycache__/
 .ruff_cache/
 cdk.out/
 infra/cdk.out/
+
+# deploy secrets and Terraform state
+deploy/.env
+deploy/app.env*
+deploy/auth.caddy
+deploy/.pgpass
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+.terraform.lock.hcl.bak
+*.sqlite-*
