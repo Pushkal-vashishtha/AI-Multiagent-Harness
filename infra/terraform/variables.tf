@@ -38,3 +38,14 @@ variable "monthly_budget_usd" {
   type        = string
   default     = "15"
 }
+
+variable "github_oidc_sub_prefix" {
+  description = <<-EOT
+    The start of the OIDC "sub" claim GitHub sends for this repo. Newer repos use
+    immutable subjects with numeric ids (owner@id/repo@id), so a renamed or
+    re-registered name can't deploy. See:
+      gh api repos/<owner>/<repo>/actions/oidc/customization/sub
+  EOT
+  type        = string
+  default     = "repo:Pushkal-vashishtha@96442318/AI-Multiagent-Harness@1494696448"
+}
