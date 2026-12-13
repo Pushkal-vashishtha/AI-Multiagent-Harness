@@ -47,6 +47,15 @@ ENV
 # 4. Start the new version; keep only images in use
 docker compose -f docker-compose.prod.yml pull --quiet
 docker compose -f docker-compose.prod.yml up -d --remove-orphans
+
+# Caddy reads its config once, and its single-file mounts keep pointing at
+# the old files after git checkout replaces them. Recreate it (certificates
+# are kept in the caddy_data volume) when the Caddyfile or UI login changed.
+caddy_sum=$( { sha256sum Caddyfile; printf '%s:%s' "${UI_USER:-admin}" "$UI_PASSWORD" | sha256sum; } | sha256sum | cut -d' ' -f1)
+if [ "$caddy_sum" != "$(cat .caddy.sum 2>/dev/null)" ]; then
+  docker compose -f docker-compose.prod.yml up -d --force-recreate --no-deps caddy
+  echo "$caddy_sum" > .caddy.sum
+fi
 docker image prune -af --filter "until=72h" >/dev/null
 
 # 5. Wait for the API to report healthy
