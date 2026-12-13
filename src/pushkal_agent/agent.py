@@ -1,14 +1,15 @@
-"""Build the agent. Each branch adds to this one function.
+"""Build the supervisor agent: the loop `create_agent` runs (the model asks
+for a tool, our code runs it, the result goes back, repeat until it answers)
+plus everything around it:
 
-Branch 02: a model, a profile and tools, in the loop `create_agent` runs:
-the model asks for a tool → our code runs it → the result goes back → repeat
-until the model answers.
-Branch 03: + tools from MCP servers (web search, people, time, web pages).
-Branch 04: + the harness: middleware around every model and tool call.
-Branch 05: + memory: a checkpointer per chat, a store of facts per user.
-Branch 06: + guardrails (decision models) and human approval for emails.
-Branch 07: + a supervisor with specialists, a to-do planner, model routing.
-Branch 08: + a trace of every step (and Langfuse, via the run config).
+    tools       specialists (docs, web, people), calculator, send_email,
+                memory tools, time (MCP)
+    middleware  trace, guardrails (input/output/risky tools), model router,
+                the harness (memory, PII, limits, retries, context editing,
+                summarization), to-do planner, human approval for email
+    state       a checkpointer per chat, a store of facts per user
+
+Design: docs/HLD.md and docs/LLD.md.
 """
 from __future__ import annotations
 

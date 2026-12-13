@@ -1,4 +1,4 @@
-"""Branch 01: the whole 'AI' part of a Mini ChatGPT.
+"""The minimal chat loop (no tools, no harness), kept as a reference.
 
 A chat is a list of messages. Every turn we send the WHOLE list to the
 model, because the model itself remembers nothing between calls.

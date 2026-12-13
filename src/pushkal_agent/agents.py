@@ -1,4 +1,4 @@
-"""Branch 07: many agents. A supervisor owns the conversation and delegates
+"""Many agents. A supervisor owns the conversation and delegates
 to specialists; each specialist has its own prompt, tools and clean context.
 
     supervisor ── ask_docs_agent   → search_docs            (our tool)
