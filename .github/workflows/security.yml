@@ -115,7 +115,8 @@ jobs:
       - name: Validate Caddyfile
         working-directory: deploy
         run: |
-          printf 'basic_auth {\n\tadmin $2a$14$Zkx19XLiW6VYouLHR5NmfOFU0z2GTNmpkT/5qqR7hx4IjWJPDhjvG\n}\n' > auth.caddy
+          hash=$(docker run --rm caddy:2-alpine caddy hash-password --plaintext "ci-$RANDOM-$RANDOM")
+          printf 'basic_auth {\n\tadmin %s\n}\n' "$hash" > auth.caddy
           docker run --rm -e SITE_ADDRESS=1-2-3-4.sslip.io -v "$PWD:/etc/caddy:ro" caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile
       - name: ShellCheck deploy scripts
         run: uvx --from shellcheck-py shellcheck deploy/deploy.sh && uvx --from shellcheck-py shellcheck -s bash infra/terraform/user_data.sh.tftpl
