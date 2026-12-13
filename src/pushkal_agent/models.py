@@ -4,6 +4,7 @@
     MODEL=anthropic:<model>             ANTHROPIC_API_KEY
     MODEL=openai:<model>                OPENAI_API_KEY
     MODEL=openrouter:<provider>/<model> OPENROUTER_API_KEY (one key, many models)
+    MODEL=groq:<model>                  GROQ_API_KEY (generous free tier, fast)
     MODEL=bedrock_converse:<model id>   AWS credentials (IAM role), no key
                                         needs: uv sync --extra aws
 
@@ -23,7 +24,8 @@ from .fake_model import FakeModel
 # requests with AWS credentials (the ECS task role, or your AWS profile).
 PROVIDERS: dict[str, str | None] = {
     "anthropic": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY",
-    "openrouter": "OPENROUTER_API_KEY", "bedrock_converse": None}
+    "openrouter": "OPENROUTER_API_KEY", "groq": "GROQ_API_KEY",
+    "bedrock_converse": None}
 
 # providers whose integration lives in an optional extra, not the base install
 EXTRAS = {"bedrock_converse": ("langchain_aws", "aws")}

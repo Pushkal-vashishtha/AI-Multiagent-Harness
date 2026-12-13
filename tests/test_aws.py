@@ -258,3 +258,9 @@ def test_redis_url_selects_the_shared_limiter():
     pytest.importorskip("redis")      # the `redis` extra; client connects lazily
     limiter = make_limiter(Settings(redis_url="redis://localhost:6379/0"))
     assert isinstance(limiter, RedisTokenBucket)
+
+
+def test_groq_is_a_provider(monkeypatch):
+    monkeypatch.setenv("GROQ_API_KEY", "gsk-test")
+    model = get_model("groq:some-model")
+    assert type(model).__name__ == "ChatGroq" and model.model_name == "some-model"

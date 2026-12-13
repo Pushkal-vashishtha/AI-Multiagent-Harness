@@ -71,6 +71,7 @@ docker compose up --build
 |---|---|---|
 | Offline stand-in | `MODEL=fake` | Free |
 | OpenRouter free models | `MODEL=openrouter:<provider>/<model>:free` + `OPENROUTER_API_KEY` | Free (rate-limited); pick any `:free` model on openrouter.ai/models |
+| Groq | `MODEL=groq:<model id>` + `GROQ_API_KEY` | Free tier with a generous daily quota (console.groq.com) |
 | Anthropic | `MODEL=anthropic:<model id>` + `ANTHROPIC_API_KEY` | Paid |
 | OpenAI | `MODEL=openai:<model id>` + `OPENAI_API_KEY` | Paid |
 
