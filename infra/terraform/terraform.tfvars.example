@@ -1,4 +1,4 @@
 # Copy to terraform.tfvars (git-ignored) and fill in.
 alert_email = "you@example.com"
-# region = "ap-south-1"
+# region = "ap-southeast-2"
 # create_github_oidc_provider = false   # if the account already has it
