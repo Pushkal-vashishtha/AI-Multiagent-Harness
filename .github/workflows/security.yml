@@ -1,0 +1,89 @@
+# DevSecOps pipeline: every push and PR is scanned for leaked secrets,
+# insecure code, vulnerable dependencies and a vulnerable container image.
+# A weekly run catches new CVEs in code that hasn't changed.
+name: Security
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "0 3 * * 1"     # Mondays 03:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  secrets:
+    name: Secret scan (Gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0           # scan the whole history, not just the tip
+          persist-credentials: false
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  sast:
+    name: SAST (Bandit + Semgrep)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+      - name: Bandit (medium+ severity fails the build)
+        run: uvx bandit -r src servers app.py scripts -ll
+      - name: Semgrep (ERROR findings fail the build)
+        run: >
+          uvx semgrep scan --metrics=off --error --severity ERROR
+          --config p/python --config p/secrets --config p/dockerfile
+          --config p/github-actions
+
+  dependencies:
+    name: Dependency audit (pip-audit)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+      - name: Export locked dependencies
+        run: uv export --frozen --no-dev --all-extras --no-emit-project --format requirements-txt > requirements.txt
+      - name: pip-audit (any known CVE fails the build)
+        run: uvx pip-audit -r requirements.txt --disable-pip --require-hashes
+
+  container:
+    name: Container (Hadolint + Trivy + SBOM)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Lint Dockerfile (Hadolint)
+        uses: hadolint/hadolint-action@v3.1.0
+        with:
+          dockerfile: Dockerfile
+          failure-threshold: warning
+      - name: Build image
+        run: docker build -t pushkal-ai-assistant:${{ github.sha }} .
+      - name: Scan image (Trivy, fixable HIGH/CRITICAL fail the build)
+        run: >
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock
+          aquasec/trivy:0.58.0 image --exit-code 1 --ignore-unfixed
+          --severity HIGH,CRITICAL --scanners vuln
+          pushkal-ai-assistant:${{ github.sha }}
+      - name: Generate SBOM (Syft, SPDX)
+        uses: anchore/sbom-action@v0
+        with:
+          image: pushkal-ai-assistant:${{ github.sha }}
+          format: spdx-json
+          output-file: sbom.spdx.json
+          upload-artifact: true

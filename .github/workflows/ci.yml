@@ -2,21 +2,31 @@ name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   test:
+    name: Lint, tests, evals
     runs-on: ubuntu-latest
     env:
       MODEL: fake          # every check runs offline, no API keys needed
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: astral-sh/setup-uv@v6
-      - run: uv sync
+      - run: uv sync --frozen
       - name: Lint
         run: uv run ruff check .
       - name: Tests
         run: uv run pytest -q
       - name: Evals (golden set, pass^3)
         run: uv run python -m pushkal_agent.evals
-
