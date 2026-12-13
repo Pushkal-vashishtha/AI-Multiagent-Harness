@@ -111,7 +111,8 @@ Open `APP_URL`, sign in with `admin` and your `UI_PASSWORD`. The API is at `APP_
 
 ```powershell
 curl.exe -H "Authorization: Bearer <pushkal token>" -H "Content-Type: application/json" `
-  -d '{\"message\": \"How many days of annual leave do I get?\"}' "$APP_URL/api/v1/chat"
+  -d '{\"message\": \"How many days of annual leave do I get?\", \"stream\": false}' "$APP_URL/api/v1/chat"
+# without "stream": false the answer comes back as a Server-Sent Events stream
 ```
 
 ## Day to day
