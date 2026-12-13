@@ -96,9 +96,10 @@ def make_memory_writer(model):
             return None              # a guardrail stopped this turn: save nothing
         human = next((m for m in reversed(state["messages"])
                       if m.type == "human"), None)
-        if store is None or human is None or not FIRST_PERSON.search(
-                str(human.content)):
-            return None              # cheap filter: no "I/my/me", no call
+        text = str(human.content).strip() if human else ""
+        if store is None or human is None or not FIRST_PERSON.search(text) \
+                or text.endswith("?"):
+            return None              # cheap filter: no "I/my/me", or a question: no call
         user = current(runtime)
         known = [f["fact"] for f in facts(store, user.user_id)]
         try:

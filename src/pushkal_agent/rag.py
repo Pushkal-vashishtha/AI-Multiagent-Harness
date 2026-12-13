@@ -211,6 +211,7 @@ class Index:
         self.store, self.embedder = store, embedder
         self.chunks: dict[str, Chunk] = {}
         self._lock = threading.Lock()
+        self._query_vectors: dict[str, list[float]] = {}   # small cache: saves API calls
 
     def sync(self, docs) -> None:
         """Embed new chunks, drop chunks of removed or changed documents.
@@ -236,7 +237,7 @@ class Index:
                    if c.access == "all" or role == "hr"}   # filter BEFORE ranking
         rankings = [self._keyword_rank(query, allowed)]
         try:
-            vec = self.embedder.embed([query])[0]
+            vec = self._query_vector(query)
             rankings.append(self.store.nearest(vec, set(allowed), CANDIDATES))
         except Exception:
             log.warning("query embedding failed; keyword-only search", exc_info=True)
@@ -246,6 +247,14 @@ class Index:
                 fused[chunk_id] = fused.get(chunk_id, 0.0) + 1.0 / (RRF_K + rank + 1)
         best = sorted(fused.items(), key=lambda kv: (-kv[1], kv[0]))[:k]
         return [allowed[i] for i, _ in best if i in allowed]
+
+    def _query_vector(self, query: str) -> list[float]:
+        key = " ".join(query.lower().split())
+        if key not in self._query_vectors:
+            if len(self._query_vectors) >= 256:
+                self._query_vectors.pop(next(iter(self._query_vectors)))  # oldest
+            self._query_vectors[key] = self.embedder.embed([query])[0]
+        return self._query_vectors[key]
 
     @staticmethod
     def _keyword_rank(query: str, chunks: dict[str, Chunk]) -> list[str]:

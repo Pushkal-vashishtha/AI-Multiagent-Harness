@@ -63,3 +63,9 @@ def test_card_numbers_never_reach_memory():
     agent = build_agent()
     say(agent, "My card is 4111 1111 1111 1111", "A")
     assert all("4111" not in f["fact"] for f in facts(agent.store, "pushkal"))
+
+
+def test_questions_with_i_do_not_trigger_memory_extraction():
+    agent = build_agent()
+    say(agent, "When do I have to enrol MFA?", "q1")
+    assert not facts(agent.store, "pushkal")

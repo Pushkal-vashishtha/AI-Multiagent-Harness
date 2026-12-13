@@ -151,3 +151,18 @@ def test_uploads_go_to_s3_when_configured():
     assert stub.kw["Bucket"] == "kb" and stub.kw["Key"] == "docs/uploads/hr/guide.pdf"
     assert stub.kw["ContentType"] == "application/pdf"
     docs_source.clear_cache()
+
+
+def test_repeated_questions_reuse_the_query_embedding(kb, monkeypatch):
+    calls = []
+
+    class Counting(rag.HashEmbedder):
+        def embed(self, texts):
+            calls.append(len(texts))
+            return super().embed(texts)
+    index = rag.Index(rag.MemoryStore(), Counting())
+    monkeypatch.setattr(rag, "get_index", lambda cfg=None: index)
+    ask(kb, "annual leave days")
+    after_first = len(calls)
+    ask(kb, "Annual  leave days")                       # same question
+    assert len(calls) == after_first                    # no new embedding call
