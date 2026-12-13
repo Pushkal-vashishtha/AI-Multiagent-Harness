@@ -19,3 +19,4 @@ deploy/.pgpass
 !*.tfvars.example
 .terraform.lock.hcl.bak
 *.sqlite-*
+tfplan

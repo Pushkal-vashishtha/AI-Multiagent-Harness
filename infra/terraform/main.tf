@@ -60,7 +60,7 @@ resource "aws_instance" "app" {
   }
 
   root_block_device {
-    volume_size = 30 # the free-tier EBS allowance
+    volume_size = 20 # OS + images fit easily; less disk = fewer credits used
     volume_type = "gp3"
     encrypted   = true
   }

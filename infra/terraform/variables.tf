@@ -32,3 +32,9 @@ variable "alert_email" {
   description = "Where AWS Budgets sends the cost alerts."
   type        = string
 }
+
+variable "monthly_budget_usd" {
+  description = "Monthly usage (before credits) that triggers the alert emails. One t3.micro with its IP and disk is about $15."
+  type        = string
+  default     = "15"
+}
