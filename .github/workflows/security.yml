@@ -110,7 +110,7 @@ jobs:
       - name: Validate production compose file
         working-directory: deploy
         run: |
-          touch app.env auth.caddy s3.json
+          touch app.env auth.caddy s3.json streamlit-secrets.toml
           IMAGE=x SITE_ADDRESS=x POSTGRES_PASSWORD=x S3_ACCESS_KEY=x S3_SECRET_KEY=x \
             docker compose -f docker-compose.prod.yml config -q
       - name: Validate Caddyfile

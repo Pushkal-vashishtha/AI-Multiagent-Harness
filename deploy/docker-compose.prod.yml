@@ -84,6 +84,9 @@ services:
 
   web:
     <<: *app
+    volumes:
+      # Google sign-in settings (empty when the password prompt is used)
+      - ./streamlit-secrets.toml:/app/.streamlit/secrets.toml:ro
     command: ["streamlit", "run", "app.py", "--server.address=0.0.0.0",
               "--server.headless=true"]
     healthcheck:
