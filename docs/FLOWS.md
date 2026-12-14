@@ -28,25 +28,33 @@ sequenceDiagram
     participant OG as Output guard
     participant DB as Postgres
 
-    U->>UI: "What is the travel per diem?"
-    UI->>DB: load this chat (checkpointer) + user's memories
-    UI->>IG: check the message (decision model)
-    alt jailbreak / abuse
-        IG-->>UI: refuse, stop
+    U->>UI: What is the travel per diem?
+    UI->>DB: Load chat and user memories
+    DB-->>UI: Chat history and memories
+    UI->>IG: Check message (decision model)
+
+    alt Jailbreak or abuse
+        IG-->>UI: Refuse and stop
+        UI-->>U: Refusal message
+    else Allowed
+        IG-->>UI: Allowed
+        UI->>S: Process question
+        S->>S: Plan and pick a specialist
+        S->>D: Ask docs agent about travel per diem policy
+        D->>R: Search documents (query, role)
+        R-->>D: Top 2 role-filtered chunks
+        D-->>S: Answer and source (travel-policy.pdf)
+        S->>OG: Check final answer
+
+        alt Output contains restricted data
+            OG-->>UI: Answer withheld
+            UI-->>U: Cannot provide this information
+        else Output is allowed
+            OG-->>UI: Approved answer
+            UI->>DB: Save chat and extract lasting facts
+            UI-->>U: Stream steps and answer
+        end
     end
-    IG->>S: allowed
-    S->>S: plan; pick a specialist
-    S->>D: ask_docs_agent("travel per diem policy")
-    D->>R: search_docs(query, role)
-    R-->>D: top 2 chunks (role-filtered)
-    D-->>S: answer + source (travel-policy.pdf)
-    S->>OG: final answer
-    alt leaks data the role may not see
-        OG-->>UI: answer withheld
-    end
-    OG-->>UI: "$75 per day … (travel-policy.pdf)"
-    UI->>DB: save chat; extract lasting facts (if any)
-    UI-->>U: streamed steps + answer
 ```
 
 **Decision flow inside one run:**
