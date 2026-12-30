@@ -1,0 +1,104 @@
+# ELK learning lab: runs on your PC, never on the t3.micro (Elasticsearch
+# needs ~2 GB of RAM; the free EC2 box has 1 GB).
+#
+#   docker compose -f elk/docker-compose.elk.yml up -d
+#   Elasticsearch: https://localhost:9200     Kibana: http://localhost:5601
+#
+# Step 6: security is on. Passwords come from elk/.env (see .env.example);
+# Elasticsearch only speaks HTTPS, with certificates made by the setup service.
+# The ports are bound to 127.0.0.1, so nothing outside your PC can reach them.
+name: elk
+
+x-certs: &certs certs:/usr/share/elasticsearch/config/certs
+
+services:
+  # Step 6, job 1: makes the certificates, then exits.
+  certs:
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.1.0
+    user: "0"
+    command: ["bash", "/setup.sh", "certs"]
+    volumes:
+      - *certs
+      - ./setup.sh:/setup.sh:ro
+
+  # Step 6, job 2: once Elasticsearch is up, sets passwords, roles and users, then exits.
+  setup:
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.1.0
+    user: "0"
+    command: ["bash", "/setup.sh", "users"]
+    environment:
+      ELASTIC_PASSWORD: ${ELASTIC_PASSWORD:?set it in elk/.env}
+      KIBANA_PASSWORD: ${KIBANA_PASSWORD:?set it in elk/.env}
+      LOGSTASH_WRITER_PASSWORD: ${LOGSTASH_WRITER_PASSWORD:?set it in elk/.env}
+    volumes:
+      - *certs
+      - ./setup.sh:/setup.sh:ro
+    depends_on:
+      elasticsearch: {condition: service_healthy}
+
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.1.0
+    environment:
+      discovery.type: single-node          # one node, no cluster; skips production bootstrap checks
+      ES_JAVA_OPTS: -Xms1g -Xmx1g          # 1 GB heap is plenty for a lab
+      ELASTIC_PASSWORD: ${ELASTIC_PASSWORD:?set it in elk/.env}   # the superuser's first password
+      xpack.security.enabled: "true"
+      xpack.security.http.ssl.enabled: "true"                     # HTTPS only on port 9200
+      xpack.security.http.ssl.key: certs/elasticsearch/elasticsearch.key
+      xpack.security.http.ssl.certificate: certs/elasticsearch/elasticsearch.crt
+      xpack.security.http.ssl.certificate_authorities: certs/ca/ca.crt
+    ports: ["127.0.0.1:9200:9200"]
+    volumes:
+      - esdata:/usr/share/elasticsearch/data
+      - *certs
+    healthcheck:                           # up = it answers HTTPS and asks for a login
+      test: ["CMD-SHELL", "curl -s --cacert config/certs/ca/ca.crt https://localhost:9200 | grep -q 'missing authentication credentials'"]
+      interval: 10s
+      retries: 30
+    depends_on:
+      certs: {condition: service_completed_successfully}
+
+  kibana:
+    image: docker.elastic.co/kibana/kibana:9.1.0
+    environment:
+      ELASTICSEARCH_HOSTS: https://elasticsearch:9200
+      ELASTICSEARCH_USERNAME: kibana_system            # Kibana's own service user, not yours
+      ELASTICSEARCH_PASSWORD: ${KIBANA_PASSWORD:?set it in elk/.env}
+      ELASTICSEARCH_SSL_CERTIFICATEAUTHORITIES: config/certs/ca/ca.crt
+      XPACK_ENCRYPTEDSAVEDOBJECTS_ENCRYPTIONKEY: ${KIBANA_ENCRYPTION_KEY:?set it in elk/.env}
+    ports: ["127.0.0.1:5601:5601"]
+    volumes: ["certs:/usr/share/kibana/config/certs:ro"]
+    depends_on:
+      setup: {condition: service_completed_successfully}
+
+  # Step 2: ships the API's container logs into Elasticsearch.
+  filebeat:
+    image: docker.elastic.co/beats/filebeat:9.1.0
+    user: root                            # needs to read Docker's log files and socket
+    command: ["filebeat", "-e", "--strict.perms=false"]   # -e: log to stdout; strict.perms: Windows mounts can't be chowned to root
+    volumes:
+      - ./filebeat.yml:/usr/share/filebeat/filebeat.yml:ro
+      - /var/lib/docker/containers:/var/lib/docker/containers:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - fbdata:/usr/share/filebeat/data   # remembers how far it has read each file
+    depends_on: [logstash]
+
+  # Step 3: cleans and enriches events between Filebeat and Elasticsearch.
+  logstash:
+    image: docker.elastic.co/logstash/logstash:9.1.0
+    group_add: ["0"]                      # join group 0, which may read the certificates (Kibana's image already does)
+    environment:
+      LS_JAVA_OPTS: -Xms512m -Xmx512m
+      USER_HASH_KEY: ${USER_HASH_KEY:-lab-only-key-change-me}   # key for hashing user ids
+      XPACK_MONITORING_ENABLED: "false"
+      LOGSTASH_WRITER_PASSWORD: ${LOGSTASH_WRITER_PASSWORD:?set it in elk/.env}
+    volumes:
+      - ./logstash/api.conf:/usr/share/logstash/pipeline/logstash.conf:ro
+      - certs:/usr/share/logstash/certs:ro
+    depends_on:
+      setup: {condition: service_completed_successfully}
+
+volumes:
+  fbdata:
+  esdata:
+  certs:
