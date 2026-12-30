@@ -1,0 +1,31 @@
+# Step 2: Filebeat reads the API container's log file and sends each line
+# to Elasticsearch.
+#
+# Docker writes everything a container prints to
+#   /var/lib/docker/containers/<id>/<id>-json.log
+# Filebeat watches Docker, finds the container of the "api" service, and
+# tails that file.
+
+filebeat.autodiscover:
+  providers:
+    - type: docker
+      templates:
+        - condition:
+            equals:   # the label com.docker.compose.service, which Filebeat nests by its dots
+              container.labels.com.docker.compose.service: api
+          config:
+            - type: filestream
+              id: api-${data.docker.container.id}
+              paths: ["/var/lib/docker/containers/${data.docker.container.id}/*.log"]
+              parsers:
+                - container: ~          # unwrap Docker's {"log": "...", "stream": ...} envelope
+                - ndjson:               # the app's own line is JSON too: parse it into fields
+                    target: app         # -> app.level, app.logger, app.msg, app.request_id, app.ts
+                    ignore_decoding_error: true   # uvicorn's access lines are plain text; keep them as `message`
+
+# Step 3: send to Logstash, which cleans the events and writes them to
+# Elasticsearch. (Step 2 sent straight to Elasticsearch with
+#   output.elasticsearch: {hosts: ["http://elasticsearch:9200"]}
+# Filebeat allows only one output at a time.)
+output.logstash:
+  hosts: ["logstash:5044"]

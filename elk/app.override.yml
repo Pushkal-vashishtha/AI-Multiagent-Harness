@@ -1,0 +1,9 @@
+# Runs the app with the offline fake model, so making logs for the lab uses
+# none of your free model quota. Use it together with the main compose file:
+#   docker compose -f docker-compose.yml -f elk/app.override.yml up -d --build db api
+services:
+  api:
+    environment:
+      MODEL: fake
+      DECISION_MODEL: ""        # empty + fake model = offline rule-based guardrails
+      EMBEDDING_MODEL: ""       # empty = offline hash embeddings
