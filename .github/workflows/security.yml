@@ -60,7 +60,14 @@ jobs:
       - name: Export locked dependencies
         run: uv export --frozen --no-dev --all-extras --no-emit-project --format requirements-txt > requirements.txt
       - name: pip-audit (any known CVE fails the build)
-        run: uvx pip-audit -r requirements.txt --disable-pip --require-hashes
+        # Accepted, with no fix released yet (2026-12-30):
+        #   CVE-2026-137940  pillow 13.0.0: ImageMath integer divide/modulo by -1
+        #   crashes (SIGFPE). Pillow comes in only through Streamlit; nothing in
+        #   this app or its dependencies calls ImageMath, and users can upload
+        #   only PDF/DOCX/MD/TXT. Remove this ignore when Pillow ships a fix.
+        run: >-
+          uvx pip-audit -r requirements.txt --disable-pip --require-hashes
+          --ignore-vuln CVE-2026-137940
 
   container:
     name: Container (Hadolint + Trivy + SBOM)
